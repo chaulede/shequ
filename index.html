@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Judy的中文课堂 - Emoji 无网增强版</title>
+    <style>
+        :root {
+            --primary: #4a90e2;
+            --secondary: #2ecc71;
+            --mandarin: #34495e;
+            --cantonese: #d35400;
+            --error: #e74c3c;
+            --bg: #f0f7ff;
+        }
+        body {
+            font-family: 'PingFang HK', 'Heiti TC', 'Apple Color Emoji', 'Segoe UI Emoji', sans-serif;
+            background-color: var(--bg);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin: 0;
+            padding: 10px;
+            min-height: 100vh;
+        }
+        .status-bar {
+            display: flex; gap: 20px; background: white; padding: 10px 25px;
+            border-radius: 50px; box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            margin-bottom: 15px; font-size: 18px; font-weight: bold;
+        }
+        .btn-mode { 
+            background: var(--mandarin); color: white; padding: 12px 25px; 
+            border-radius: 50px; border: none; cursor: pointer; font-weight: bold;
+            margin-bottom: 10px;
+        }
+        
+        .card-container { perspective: 1000px; width: 95vw; max-width: 500px; height: 400px; margin-bottom: 15px; }
+        .card { position: relative; width: 100%; height: 100%; transition: transform 0.6s; transform-style: preserve-3d; cursor: pointer; }
+        .card.is-flipped { transform: rotateY(180deg); }
+        .face { 
+            position: absolute; width: 100%; height: 100%; backface-visibility: hidden; 
+            display: flex; flex-direction: column; justify-content: center; align-items: center; 
+            border-radius: 25px; background: white; border: 6px solid var(--primary); 
+            box-sizing: border-box; box-shadow: 0 8px 20px rgba(0,0,0,0.1); 
+        }
+        .face-back { transform: rotateY(180deg); border-color: var(--secondary); background-color: #f9fff9; }
+
+        /* 字体大小 */
+        .hz { font-size: 100px; font-weight: bold; color: #2c3e50; margin: 10px 0; }
+        .py { font-size: 28px; color: #95a5a6; }
+        .emoji-display { font-size: 120px; margin-bottom: 10px; } /* 特大Emoji代替图片 */
+        .en { font-size: 60px; font-weight: bold; color: var(--primary); text-align: center; }
+        
+        /* 听力选项 */
+        .options-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 95vw; max-width: 500px; }
+        .opt-btn { background: white; color: #2c3e50; border: 3px solid var(--primary); font-size: 24px; padding: 15px; border-radius: 15px; font-weight: bold; cursor: pointer; }
+        .opt-btn.correct { background: var(--secondary); color: white; border-color: var(--secondary); }
+        .opt-btn.wrong { background: var(--error); color: white; border-color: var(--error); }
+
+        .btn-ctrl { padding: 10px 18px; border-radius: 10px; border: none; background: #95a5a6; color: white; cursor: pointer; font-size: 16px; }
+        .btn-speak-hk { background: var(--cantonese); font-weight: bold; margin-top: 15px; }
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+    <div class="status-bar">
+        <div id="mode-text">📖 学习模式</div>
+        <div class="score-display">得分: <span id="score">0</span></div>
+    </div>
+
+    <button class="btn-mode" onclick="toggleMode()">🔄 切换模式：<span id="next-mode">听力闯关</span></button>
+
+    <div id="study-ui" class="card-container" onclick="handleCardClick(this)">
+        <div class="card" id="card">
+            <div class="face face-front">
+                <div class="py" id="py">shè shī</div>
+                <div class="hz" id="hz">设施</div>
+                <button class="btn-ctrl btn-speak-hk" onclick="speak('zh-HK', event)">🗣️ 听粤语提示</button>
+            </div>
+            <div class="face face-back">
+                <div class="emoji-display" id="emoji">🏢</div>
+                <div class="en" id="en">Facilities</div>
+            </div>
+        </div>
+    </div>
+
+    <div id="quiz-ui" class="hidden">
+        <div class="card-container" style="height:180px" onclick="speak('zh-CN')">
+            <div class="face">
+                <div style="font-size:50px">📢</div>
+                <div style="font-weight:bold; color:var(--mandarin)">正在播放普通话</div>
+                <button class="btn-ctrl btn-speak-hk" onclick="speak('zh-HK', event)">💡 听粤语辅助</button>
+            </div>
+        </div>
+        <div id="options-container" class="options-grid"></div>
+    </div>
+
+    <div class="controls" style="margin-top: 15px; display: flex; gap: 10px;">
+        <button class="btn-ctrl" onclick="changeIndex(-1)">上一个</button>
+        <button class="btn-ctrl" onclick="shuffle()" style="background:#9b59b6">🔀 乱序</button>
+        <button class="btn-ctrl" onclick="changeIndex(1)">下一个</button>
+    </div>
+
+    <script>
+        const vocabList = [
+            {hz:"设施", py:"shè shī", en:"Facilities", emo:"🏗️"},
+            {hz:"公共设施", py:"gōng gòng shè shī", en:"Public", emo:"🌳"},
+            {hz:"公园", py:"gōng yuán", en:"Park", emo:"🏞️"},
+            {hz:"电影院", py:"diàn yǐng yuàn", en:"Cinema", emo:"🎬"},
+            {hz:"图书馆", py:"tú shū guǎn", en:"Library", emo:"📚"},
+            {hz:"书店", py:"shū diàn", en:"Bookstore", emo:"📖"},
+            {hz:"篮球场", py:"lán qiú chǎng", en:"Basketball", emo:"🏀"},
+            {hz:"足球场", py:"zú qiú chǎng", en:"Football", emo:"⚽"},
+            {hz:"网球场", py:"wǎng qiú chǎng", en:"Tennis", emo:"🎾"},
+            {hz:"滑冰场", py:"huá bīng chǎng", en:"Skating", emo:"⛸️"},
+            {hz:"商场", py:"shāng chǎng", en:"Mall", emo:"🛍️"},
+            {hz:"百货商店", py:"bǎi huò shāng diàn", en:"Store", emo:"🏬"},
+            {hz:"超市", py:"chāo shì", en:"Supermarket", emo:"🛒"},
+            {hz:"服装店", py:"fú zhuāng diàn", en:"Clothes", emo:"👗"},
+            {hz:"厕所", py:"cè suǒ", en:"Toilet", emo:"🚻"},
+            {hz:"地铁站", py:"dì tiě zhàn", en:"Subway", emo:"🚇"},
+            {hz:"市中心", py:"shì zhōng xīn", en:"Downtown", emo:"🏙️"},
+            {hz:"附近", py:"fù jìn", en:"Nearby", emo:"📍"},
+            {hz:"地方", py:"dì fang", en:"Place", emo:"🗺️"},
+            {hz:"那里", py:"nà lǐ", en:"There", emo:"👉"},
+            {hz:"隔壁", py:"gé bì", en:"Next Door", emo:"🚪"},
+            {hz:"中间", py:"zhōng jiān", en:"Between", emo:"↔️"},
+            {hz:"远", py:"yuǎn", en:"Far", emo:"🔭"},
+            {hz:"近", py:"jìn", en:"Near", emo:"🔍"},
+            {hz:"离", py:"lí", en:"From", emo:"📏"},
+            {hz:"买", py:"mǎi", en:"Buy", emo:"💰"},
+            {hz:"收", py:"shōu", en:"Receive", emo:"📥"},
+            {hz:"发", py:"fā", en:"Send", emo:"📤"},
+            {hz:"方便", py:"fāng biàn", en:"Handy", emo:"👌"},
+            {hz:"好看", py:"hǎo kàn", en:"Pretty", emo:"✨"},
+            {hz:"贵", py:"guì", en:"Expensive", emo:"💎"},
+            {hz:"便宜", py:"pián yi", en:"Cheap", emo:"🏷️"}
+        ];
+
+        let index = 0;
+        let isQuizMode = false;
+        let score = 0;
+
+        function handleCardClick(el) {
+            if (event.target.closest('button')) return;
+            el.querySelector('.card').classList.toggle('is-flipped');
+        }
+
+        function toggleMode() {
+            isQuizMode = !isQuizMode;
+            document.getElementById('study-ui').classList.toggle('hidden', isQuizMode);
+            document.getElementById('quiz-ui').classList.toggle('hidden', !isQuizMode);
+            document.getElementById('mode-text').innerText = isQuizMode ? "👂 听力闯关" : "📖 学习模式";
+            document.getElementById('next-mode').innerText = isQuizMode ? "学习模式" : "听力闯关";
+            if(isQuizMode) startQuiz(); else renderStudy();
+        }
+
+        function renderStudy() {
+            const item = vocabList[index];
+            document.getElementById('hz').innerText = item.hz;
+            document.getElementById('py').innerText = item.py;
+            document.getElementById('en').innerText = item.en;
+            document.getElementById('emoji').innerText = item.emo;
+            document.getElementById('card').classList.remove('is-flipped');
+            speak('zh-CN');
+        }
+
+        function startQuiz() {
+            speak('zh-CN');
+            let options = [vocabList[index].hz];
+            while(options.length < 4) {
+                let r = vocabList[Math.floor(Math.random()*vocabList.length)].hz;
+                if(!options.includes(r)) options.push(r);
+            }
+            options.sort(() => Math.random() - 0.5);
+            const container = document.getElementById('options-container');
+            container.innerHTML = '';
+            options.forEach(opt => {
+                const btn = document.createElement('button');
+                btn.className = 'opt-btn';
+                btn.innerText = opt;
+                btn.onclick = () => {
+                    if(opt === vocabList[index].hz) {
+                        btn.classList.add('correct');
+                        score += 10;
+                        document.getElementById('score').innerText = score;
+                        setTimeout(() => changeIndex(1), 800);
+                    } else {
+                        btn.classList.add('wrong');
+                        speak('zh-CN');
+                    }
+                };
+                container.appendChild(btn);
+            });
+        }
+
+        function changeIndex(step) {
+            index = (index + step + vocabList.length) % vocabList.length;
+            if(isQuizMode) startQuiz(); else renderStudy();
+        }
+
+        function shuffle() {
+            vocabList.sort(() => Math.random() - 0.5);
+            index = 0;
+            if(isQuizMode) startQuiz(); else renderStudy();
+        }
+
+        function speak(lang, event) {
+            if(event) event.stopPropagation();
+            window.speechSynthesis.cancel();
+            const ut = new SpeechSynthesisUtterance(vocabList[index].hz);
+            ut.lang = lang;
+            ut.rate = 0.6;
+            window.speechSynthesis.speak(ut);
+        }
+
+        renderStudy();
+    </script>
+</body>
+</html>
